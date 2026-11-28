@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { classifyKind } from "@/lib/ingest/classify";
+import { createLimit } from "@/lib/limit";
 import {
   addToGallery,
   checkDuplicate,
@@ -47,7 +48,14 @@ export type Entry = {
  * organized folder drop sends different files to different galleries in one batch. */
 export type FileToUpload = { file: File; galleryId?: string | null };
 
-const CONCURRENCY = 3;
+// Files uploading at once. Raised from 3: each upload to B2 is one connection, and on
+// Wi-Fi or mobile data a single connection often can't use the whole line, so more
+// side by side gets more through. 6 is also the most connections a browser opens to
+// one host over HTTP/1.1, so more would only queue.
+const CONCURRENCY = 6;
+// hashFile reads the whole file into memory (a video can be up to 1 GB), so hashing
+// stays at the old 3 at a time: the extra uploads don't raise peak memory on a phone.
+const hashLimit = createLimit(3);
 const POLL_INTERVAL_MS = 2000;
 
 /** Shared upload engine behind /studio/upload and the inline gallery/folder
@@ -150,7 +158,7 @@ export function useUploader(resolveGalleryId?: () => Promise<string | null>, dup
           return;
         }
         patchEntry(entry.id, { status: "hashing" });
-        sha256 = await hashFile(entry.file);
+        sha256 = await hashLimit(() => hashFile(entry.file));
 
         const targetGalleryId = entry.targetGalleryId !== undefined ? entry.targetGalleryId : galleryIdRef.current;
 
