@@ -2,7 +2,6 @@ import { cookies, headers } from "next/headers";
 import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
-import { ClientAccessEmailForm } from "@/components/client-access-email-form";
 import { ClientAccessPasswordForm } from "@/components/client-access-password-form";
 import { GalleryCover } from "@/components/gallery-cover";
 import { GalleryView, type CommentItem } from "@/components/gallery-view";
@@ -48,9 +47,8 @@ export default async function ClientGalleryPage({ params }: Props) {
     }
   }
 
-  if (!link.email) {
-    return <ClientAccessEmailForm token={token} galleryTitle={gallery.title} />;
-  }
+  // No email step: the link itself (plus its password, if it has one) is the access.
+  // Owner's call, 2026-12-02 -- clients open their photos straight away.
 
   // Read before after(): request data isn't available inside it in a page.
   if (isCountableView(await headers())) countGalleryStat(gallery.id, "views");
