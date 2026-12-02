@@ -150,10 +150,10 @@ test.describe.serial("site", () => {
     const page = await context.newPage();
     const errors = watchConsole(page);
 
+    // Free access: the photos show straight away, with no email to give first.
     await page.goto(`/g/${E2E.clientToken}`);
-    await page.getByPlaceholder("you@example.com").fill("client@example.com");
-    await page.getByRole("button", { name: "Continue" }).click();
     await expectCoverThenPhotos(page);
+    await expect(page.getByPlaceholder("you@example.com")).toHaveCount(0);
 
     // The gallery offers originals, so "Download all" asks which size.
     await page.getByRole("button", { name: "Download all" }).click();
@@ -202,7 +202,6 @@ test.describe.serial("site", () => {
     const page = await context.newPage();
     const errors = watchConsole(page);
 
-    // The client gave their email in an earlier test (it's stored on the link).
     await page.goto(`/g/${E2E.clientToken}`);
     const tile = await expectCoverThenPhotos(page);
     await expect(page.getByRole("button", { name: /Download favorites/ })).toBeHidden();
@@ -239,7 +238,7 @@ test.describe.serial("site", () => {
     await page.reload();
     await expect(page.getByLabel("Expires")).toHaveValue(iso);
 
-    // The client (who gave their email in an earlier test) sees the last day.
+    // The client sees the last day.
     const client = await browser.newContext();
     const clientPage = await client.newPage();
     await clientPage.goto(`/g/${E2E.clientToken}`);
@@ -250,7 +249,9 @@ test.describe.serial("site", () => {
     // No email provider in the test environment: the studio says why the email didn't
     // go, rather than failing silently.
     await page.getByRole("button", { name: "Email to client" }).click();
-    await expect(page.getByLabel("Client's email")).toHaveValue("client@example.com");
+    // Empty: client links no longer ask the client for an email.
+    await expect(page.getByLabel("Client's email")).toHaveValue("");
+    await page.getByLabel("Client's email").fill("client@example.com");
     await page.getByRole("button", { name: "Send email" }).click();
     await expect(page.getByText(/The email couldn't be sent/)).toBeVisible();
   });
