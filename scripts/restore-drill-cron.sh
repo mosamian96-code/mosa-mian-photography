@@ -13,7 +13,9 @@ OUTPUT="$(mktemp)"
 trap 'rm -f "$OUTPUT"' EXIT
 
 if ./scripts/restore-drill.sh > "$OUTPUT" 2>&1; then
-  if grep -qi "ERROR" "$OUTPUT"; then
+  # Postgres's own "ERROR:" lines only: matching the bare word also hit the drill's
+  # closing message, so every clean run was reported as "restored with errors".
+  if grep -qE "(ERROR|FATAL|PANIC):" "$OUTPUT"; then
     # The script itself exits 0 even when psql hit restore errors (it swallows
     # them with `|| true` so the row-count summary still prints) -- so a clean
     # exit code alone doesn't mean a clean restore. Check the captured output too.
