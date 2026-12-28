@@ -19,7 +19,10 @@ set +a
 : "${B2_BACKUP_BUCKET:?B2_BACKUP_BUCKET not set in .env}"
 
 TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"; docker rm -f mmp-restore-drill >/dev/null 2>&1 || true' EXIT
+# -v also deletes the container's anonymous data volume. Without it every weekly run
+# left a full copy of the database behind (~1.3 GB), which filled the disk and crashed
+# the live Postgres on 2026-12-27.
+trap 'rm -rf "$TMP_DIR"; docker rm -fv mmp-restore-drill >/dev/null 2>&1 || true' EXIT
 
 export RCLONE_CONFIG_MMPBACKUP_TYPE=b2
 export RCLONE_CONFIG_MMPBACKUP_ACCOUNT="$B2_BACKUP_KEY_ID"
@@ -65,6 +68,14 @@ done
 echo "[restore-drill] restoring dump (log kept at $TMP_DIR/restore.log until this script exits)..."
 docker exec -i mmp-restore-drill psql -U mmp -d mmp < "$TMP_DIR/backup.sql" > "$TMP_DIR/restore.log" 2>&1 || true
 
+# Printed here because restore.log is deleted on exit; restore-drill-cron.sh looks for
+# these lines to decide whether the restore was clean.
+RESTORE_ERRORS="$(grep -E "(ERROR|FATAL|PANIC):" "$TMP_DIR/restore.log" | head -20 || true)"
+if [ -n "$RESTORE_ERRORS" ]; then
+  echo "[restore-drill] the restore reported problems (first 20):"
+  echo "$RESTORE_ERRORS"
+fi
+
 echo
 echo "[restore-drill] row counts in the restored copy -- compare against /studio/library and the folder list on the live site:"
 docker exec mmp-restore-drill psql -U mmp -d mmp -t -c "
@@ -76,4 +87,3 @@ docker exec mmp-restore-drill psql -U mmp -d mmp -t -c "
 "
 echo
 echo "[restore-drill] done. The disposable container and temp files are removed automatically on exit."
-echo "[restore-drill] if any restore errors appeared above the counts, they came from: $TMP_DIR/restore.log (copy it out before this script exits if you need to keep it)"
