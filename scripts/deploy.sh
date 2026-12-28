@@ -77,6 +77,15 @@ Rolled back to: ${prev_commit:0:7}
 Result: $verdict" || true
 }
 
+# Every deploy leaves the version before last behind as an untagged image, which helped
+# fill the disk in 2026-12. Without -a, prune removes untagged images only, so :latest
+# (running) and :previous (what rollback() restores) stay. Some build cache is kept so
+# the next build is still quick. Never fails a deploy that already succeeded.
+remove_old_images() {
+  docker image prune -f >/dev/null || echo "warning: couldn't remove old images"
+  docker builder prune -f --max-used-space 2GB >/dev/null || echo "warning: couldn't trim the build cache"
+}
+
 # Everything runs inside main(): `git pull` can rewrite this very file mid-deploy,
 # and bash reads scripts incrementally, but parses a function body in full first.
 main() {
@@ -144,6 +153,7 @@ main() {
     rollback "$failure"
     return 1
   fi
+  remove_old_images
   echo "deploy OK: $(git rev-parse --short HEAD)"
 }
 
